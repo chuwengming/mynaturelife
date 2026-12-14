@@ -4,14 +4,15 @@ import type { AdminTool } from "@/lib/admin/query";
 import type { PeriodName } from "@/lib/order/period";
 import { looksLikeAdminReport, mentionsAmend, mentionsCancel, mentionsNewOrder } from "@/lib/chat/keywords";
 
-const SYSTEM = `你是豆腐乳店後台的查詢翻譯器。把管理員的中文轉成 json 物件，不要說明文字。
+const SYSTEM = `你是豆腐乳店後台的查詢翻譯器。依管理員「真正想查什麼」把中文轉成 json，不要死盯固定句型，不要說明文字。
 欄位：
-action: sales_totals（總量／銷售）| top_customers（哪位客人買最多／排名）| list_orders（列出訂單）| help（不知道怎麼問）| not_admin（這句是客人要訂購、取消、改單、問產品或閒聊，不是查報表）
+action: sales_totals（總量／銷售／賣了幾罐）| top_customers（哪位客人買最多／排名）| list_orders（列出訂單／訂單狀況／有哪些單）| help（不知道怎麼問）| not_admin（這句是客人要訂購、取消、改單、問產品或閒聊，不是查報表）
 period: today | yesterday | this_week | last_week | this_month | last_month | all | custom
 from, to: 僅 period=custom 時填 YYYY-MM-DD
 limit: 可選整數
 name: 可選，list_orders 依姓名篩選
-「上週」= last_week，「上個月」= last_month。未講期間就用 this_month。`;
+「上週／上周」= last_week，「上個月」= last_month，「全部／至今」= all。未講期間就用 this_month。
+必須輸出 json 物件。`;
 
 function parseTool(raw: string): AdminTool | { action: "not_admin" } | null {
   try {

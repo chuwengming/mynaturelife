@@ -1,9 +1,13 @@
 import type { messagingApi, webhook } from "@line/bot-sdk";
 import { parseAdminQuery } from "@/lib/admin/parse";
 import { runAdminTool } from "@/lib/admin/query";
-import { classifyIntent, type Intent } from "@/lib/ai/classify";
-import { answerProductQuestion, answerSmalltalk } from "@/lib/ai/reply";
-import { continueOrderFlow, startOrderFlow } from "@/lib/chat/amend";
+import { classifyIntentDetailed } from "@/lib/ai/classify";
+import {
+  answerProductQuestion,
+  answerSmalltalk,
+  answerUnclear,
+} from "@/lib/ai/reply";
+import { continueOrderFlow, describeMyOrders, startOrderFlow } from "@/lib/chat/amend";
 import {
   loadConversation,
   recentHistory,
@@ -11,9 +15,10 @@ import {
   updateConversation,
   type ConversationKind,
 } from "@/lib/chat/conversation";
-import { isLookupMyId, mentionsNewOrder } from "@/lib/chat/keywords";
+import { isLookupMyId, mentionsNewOrder, mentionsOrderQuery } from "@/lib/chat/keywords";
 import {
   CLOSING_MESSAGE,
+  COOLDOWN_REDIRECT_MESSAGE,
   ORDER_INVITE_MESSAGE,
   SMALLTALK_TURN_LIMIT,
   isInCooldown,
@@ -157,19 +162,60 @@ async function handleTextMessage(
       await handleOrderIntent(event.replyToken, conversation);
       return;
     }
-    const history = await recentHistory(conversation.key);
-    const coolIntent = await classifyIntent(text, history);
-    if ((coolIntent === "cancel" || coolIntent === "amend") && speakerId) {
-      await recordMessage(conversation.key, "user", text, coolIntent);
-      const answer = await startOrderFlow(conversation.key, speakerId, coolIntent);
-      await replyTextAndLog(event.replyToken, conversation, answer, coolIntent);
+    if (mentionsOrderQuery(text) && speakerId) {
+      await recordMessage(conversation.key, "user", text, "order_query");
+      const answer = await describeMyOrders(speakerId);
+      await replyTextAndLog(event.replyToken, conversation, answer, "order_query");
+      return;
     }
+    const history = await recentHistory(conversation.key);
+    const cool = await classifyIntentDetailed(text, history);
+    if (
+      cool.confidence === "high" &&
+      (cool.intent === "cancel" || cool.intent === "amend") &&
+      speakerId
+    ) {
+      await recordMessage(conversation.key, "user", text, cool.intent);
+      const answer = await startOrderFlow(conversation.key, speakerId, cool.intent);
+      await replyTextAndLog(event.replyToken, conversation, answer, cool.intent);
+      return;
+    }
+    if (cool.confidence === "high" && cool.intent === "product") {
+      await recordMessage(conversation.key, "user", text, "product");
+      const answer = await answerProductQuestion(text, history);
+      await replyTextAndLog(event.replyToken, conversation, answer, "product");
+      return;
+    }
+    // 以客為尊：冷靜期也不完全沉默，禮貌告知可用問法
+    await recordMessage(conversation.key, "user", text, "cooldown");
+    await replyTextAndLog(
+      event.replyToken,
+      conversation,
+      COOLDOWN_REDIRECT_MESSAGE,
+      "cooldown",
+    );
+    return;
+  }
+
+  if (mentionsOrderQuery(text) && speakerId) {
+    await recordMessage(conversation.key, "user", text, "order_query");
+    const answer = await describeMyOrders(speakerId);
+    await replyTextAndLog(event.replyToken, conversation, answer, "order_query");
     return;
   }
 
   const history = await recentHistory(conversation.key);
-  const intent: Intent = await classifyIntent(text, history);
+  const classified = await classifyIntentDetailed(text, history);
+  const intent = classified.intent;
   await recordMessage(conversation.key, "user", text, intent);
+
+  // 沒把握就反問，避免誤開訂購／取消／改單
+  if (intent === "unclear" || classified.confidence === "low") {
+    const answer = await answerUnclear(text, history);
+    await updateConversation(conversation.key, { lastIntent: "unclear" });
+    await replyTextAndLog(event.replyToken, conversation, answer, "unclear");
+    return;
+  }
 
   if ((intent === "cancel" || intent === "amend") && speakerId) {
     const answer = await startOrderFlow(conversation.key, speakerId, intent);
@@ -180,7 +226,7 @@ async function handleTextMessage(
     await replyTextAndLog(
       event.replyToken,
       conversation,
-      "目前認不出是哪一位客人。請在一對一聊天跟我說取消或更改訂購。",
+      "目前認不出是哪一位客人。請在一對一聊天跟我說取消或更改訂購；若要新訂購也可傳「訂購」。",
       intent,
     );
     return;

@@ -1,10 +1,18 @@
 import { chatComplete, type AiMessage } from "@/lib/ai/client";
 import { getChatModel, isAiEnabled, isWebSearchEnabled } from "@/lib/ai/env";
 import { loadFaq } from "@/lib/ai/faq";
-import { productSystemPrompt, smalltalkSystemPrompt } from "@/lib/ai/persona";
+import {
+  clarifySystemPrompt,
+  productSystemPrompt,
+  smalltalkSystemPrompt,
+} from "@/lib/ai/persona";
 import { answerWithWebSearch } from "@/lib/ai/responses";
 import { isGeneralKnowledgeQuestion, isShopSpecQuestion } from "@/lib/chat/keywords";
-import { AI_UNAVAILABLE_MESSAGE, SMALLTALK_TURN_LIMIT } from "@/lib/chat/policy";
+import {
+  AI_UNAVAILABLE_MESSAGE,
+  CLARIFY_FALLBACK_MESSAGE,
+  SMALLTALK_TURN_LIMIT,
+} from "@/lib/chat/policy";
 
 const MAX_REPLY_CHARS = 220;
 
@@ -80,5 +88,21 @@ export async function answerSmalltalk(
   } catch (error) {
     console.error("smalltalk reply failed", error);
     return AI_UNAVAILABLE_MESSAGE;
+  }
+}
+
+/** 意圖不清：禮貌反問並教正確問法／導向訂購。 */
+export async function answerUnclear(
+  text: string,
+  history: AiMessage[],
+): Promise<string> {
+  if (!isAiEnabled()) {
+    return CLARIFY_FALLBACK_MESSAGE;
+  }
+  try {
+    return await generate(clarifySystemPrompt(), history, text);
+  } catch (error) {
+    console.error("clarify reply failed", error);
+    return CLARIFY_FALLBACK_MESSAGE;
   }
 }

@@ -13,6 +13,14 @@ export const ORDER_INVITE_MESSAGE =
 export const AI_UNAVAILABLE_MESSAGE =
   "不好意思，我這邊系統忙碌了一下。若你想訂購豆腐乳，請傳「訂購」，我立刻幫你準備表單；其他問題我也會請專人回覆你。";
 
+/** 意圖不清且 AI 不可用時的固定引導。 */
+export const CLARIFY_FALLBACK_MESSAGE =
+  "不好意思，我想先確認您的意思。若要新訂購請傳「訂購」；查自己的單請傳「我的訂單」；要更改或取消請說「更改訂購」或「取消訂購」；問產品可直接問價格或怎麼保存。您比較想先處理哪一件呢？";
+
+/** 冷靜期內非緊急店務：仍禮貌回應，避免完全不理客人。 */
+export const COOLDOWN_REDIRECT_MESSAGE =
+  "不好意思，我這邊剛好在忙其他客人。若要訂購請傳「訂購」；查自己的單請傳「我的訂單」；問產品或要取消／更改訂單，也可以直接跟我說，我會盡快幫您。";
+
 export function isInCooldown(closedAt: Date | null, now = new Date()): boolean {
   if (!closedAt) {
     return false;

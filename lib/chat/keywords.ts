@@ -35,7 +35,7 @@ export function mentionsAmend(text: string): boolean {
 
 /** 「我的訂單到了沒」這類查詢，不得當成新訂購。 */
 export function mentionsOrderQuery(text: string): boolean {
-  return /我的訂單|查(詢|一下)?\s*訂單|訂單(到了沒?|狀態|進度|呢|怎麼了)|有沒有訂單|訂單在哪/.test(
+  return /我的訂單|查(詢|一下)?\s*(我的)?訂單|訂單(到了沒?|狀態|進度|呢|怎麼了|如何|怎樣了)|有沒有(我的)?訂單|訂單在哪|看看(我的)?訂單/.test(
     text,
   );
 }
@@ -80,14 +80,50 @@ export function isGeneralKnowledgeQuestion(text: string): boolean {
   return /吃法|怎麼吃|入菜|料理|清炒|配粥|伴手禮|當小菜|可以跟.+一起/.test(text);
 }
 
+/**
+ * 結束取消／更改多輪流程（不執行變更）。
+ * 口語很多：「不改了」「不改訂單了」「先這樣」「維持原樣」…不可只認「不用了」。
+ */
 export function mentionsAbortFlow(text: string): boolean {
   const t = text.replace(/\s+/g, "");
-  return /^(算了|不用了|先不用|取消操作|放棄|不要改了|不要取消)$/.test(t);
+  if (!t) {
+    return false;
+  }
+  if (
+    /^(算了|不用了|先不用|先不要|取消操作|放棄|不要改了|不要取消|不改了|不用改|不用改了|先不改|先不改了|不更改了|沒事|沒事了|好了|先這樣|就這樣吧)$/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  return (
+    /不(要|想|用)?(再)?(改|更改|修改)(了|訂單|訂購|這筆|這次)?(了)?(謝謝|啦|喔|哦)?$/.test(t) ||
+    /(取消|結束|停止)(這次)?(更改|修改|改單|操作)/.test(t) ||
+    /(維持|保持|保留)原(樣|狀|來)/.test(t) ||
+    /還是(不要|算了|不用)/.test(t) ||
+    /沒有要(改|取消)/.test(t) ||
+    /不取消(了|訂單|訂購)?/.test(t) ||
+    /訂單?(先)?不要(改|動)/.test(t)
+  );
 }
 
+/** 確認執行目前步驟（取消或套用更改）。 */
 export function mentionsConfirm(text: string): boolean {
   const t = text.replace(/\s+/g, "");
-  return /^(是|好|好的|確定|確認|對|可以|要|要取消|取消這筆|OK|ok|Ok)$/.test(t);
+  if (!t) {
+    return false;
+  }
+  if (
+    /^(是|好|好的|行|確定|確認|對|可以|要|要取消|取消這筆|就這樣|照這樣|沒問題|OK|ok|Ok)$/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  return (
+    /^(請)?(幫我)?(確定|確認|執行|更改|改掉|取消)(吧|了|這筆|訂單)?$/.test(t) ||
+    /^(可以|請)?(幫我)?(改|更新)(吧|了)?$/.test(t)
+  );
 }
 
 export function parseListIndex(text: string, max: number): number | null {
@@ -103,7 +139,7 @@ export function parseListIndex(text: string, max: number): number | null {
 }
 
 export function looksLikeAdminReport(text: string): boolean {
-  return /總量|銷售|統計|報表|排名|採購量|列出.{0,6}訂單|訂單列表|哪一(位|個)客人|賣(了|出)?(幾罐|多少)/.test(
+  return /總量|銷售|統計|報表|排名|採購量|列出.{0,8}訂單|訂單列表|全部訂單|所有訂單|哪一(位|個)客人|賣(了|出)?(幾罐|多少)|本(週|周|月|季)|上(週|周|月).*訂購/.test(
     text,
   );
 }

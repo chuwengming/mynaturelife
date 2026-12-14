@@ -19,7 +19,8 @@ export type OrderPatch = {
 
 const SYSTEM = `你把客人「要改訂單」的中文轉成 json。只輸出有要改的欄位，沒改的不要出現。
 可用欄位：name, phone, orderDate(YYYY-MM-DD), orderItem(tofu_curd_plain 或 tofu_curd_spicy), plainQty(整數), spicyQty(整數), address(字串或 null 表示清空), notes。
-無法理解時輸出 {"error":"不清楚"}。提示詞必須含 json。`;
+若客人其實不想改了、要結束、維持原樣（例如「不改了」「不改訂單了」「算了」「不用了」），輸出 {"action":"abort"}。
+無法理解要改哪一欄時輸出 {"error":"不清楚"}。必須輸出 json 物件。`;
 
 function asPatch(raw: Record<string, unknown>): OrderPatch | null {
   const patch: OrderPatch = {};
@@ -93,10 +94,15 @@ function heuristicPatch(text: string): OrderPatch | null {
   return Object.keys(patch).length > 0 ? patch : null;
 }
 
-export async function parseOrderPatch(text: string): Promise<OrderPatch | null> {
+export type PatchParseResult =
+  | { kind: "patch"; patch: OrderPatch }
+  | { kind: "abort" }
+  | { kind: "unclear" };
+
+export async function parseOrderPatchResult(text: string): Promise<PatchParseResult> {
   const fallback = heuristicPatch(text);
   if (!isAiEnabled()) {
-    return fallback;
+    return fallback ? { kind: "patch", patch: fallback } : { kind: "unclear" };
   }
   try {
     const raw = await chatComplete({
@@ -111,13 +117,23 @@ export async function parseOrderPatch(text: string): Promise<OrderPatch | null> 
       timeoutMs: 8_000,
     });
     const data = JSON.parse(raw) as Record<string, unknown>;
-    if (data.error) {
-      return fallback;
+    if (data.action === "abort") {
+      return { kind: "abort" };
     }
-    return asPatch(data) ?? fallback;
+    if (data.error) {
+      return fallback ? { kind: "patch", patch: fallback } : { kind: "unclear" };
+    }
+    const patch = asPatch(data) ?? fallback;
+    return patch ? { kind: "patch", patch } : { kind: "unclear" };
   } catch {
-    return fallback;
+    return fallback ? { kind: "patch", patch: fallback } : { kind: "unclear" };
   }
+}
+
+/** @deprecated Prefer parseOrderPatchResult；保留給單純只要 patch 的呼叫端。 */
+export async function parseOrderPatch(text: string): Promise<OrderPatch | null> {
+  const result = await parseOrderPatchResult(text);
+  return result.kind === "patch" ? result.patch : null;
 }
 
 export function applyPatch(
