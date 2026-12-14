@@ -70,7 +70,7 @@ export function mentionsProduct(text: string): boolean {
 
 /** FAQ 規格題：不要上網搜。 */
 export function isShopSpecQuestion(text: string): boolean {
-  return /價格|多少錢|單價|280|成分|保存|期限|重量|容量|600|1100|產地|石岡|全素|素食|化學添加|醬汁|夾取|開封|冷藏|陰涼/.test(
+  return /價格|多少錢|單價|280|300|成分|保存|期限|重量|容量|600|1100|產地|石岡|全素|素食|化學添加|醬汁|夾取|開封|冷藏|陰涼/.test(
     text,
   );
 }
